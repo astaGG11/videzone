@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard - VIDEZONE</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="index.html" class="logo">VIDE<span>ZONE</span> <small style="font-size:0.7rem;color:#38bdf8;">ADMIN</small></a>
+    <nav class="nav-links" id="navLinks"></nav>
+  </header>
+
+  <main class="container">
+    <div class="stats-grid">
+      <div class="stat-box"><div class="num" id="statUsers">0</div><div class="lbl">Total Pengguna</div></div>
+      <div class="stat-box"><div class="num" id="statVideos">0</div><div class="lbl">Total Video</div></div>
+      <div class="stat-box"><div class="num" id="statViews">0</div><div class="lbl">Total Penonton</div></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:12px;">Manajemen Iklan</h2>
+      <div id="adMsg" class="msg"></div>
+      <label>Banner Beranda (`home_banner`)</label>
+      <textarea id="adHome" rows="3" placeholder="Tempel kode HTML/script iklan..."></textarea>
+      <label>Iklan Halaman Video (`video_page_ad`)</label>
+      <textarea id="adVideo" rows="3" placeholder="Tempel kode HTML/script iklan..."></textarea>
+      <button class="btn" id="btnSaveAds">Simpan Iklan</button>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:12px;">Moderasi & Manajemen Video</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Judul</th><th>Status</th><th>Views</th><th>Aksi</th></tr></thead>
+          <tbody id="adminVideos"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:12px;">Manajemen Pengguna</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Username</th><th>Email</th><th>Role</th></tr></thead>
+          <tbody id="adminUsers"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script>
+    async function loadAdmin() {
+      const { data: users } = await db.from('profiles').select('*');
+      const { data: videos } = await db.from('videos').select('*').order('created_at', { ascending: false });
+      const { data: ads } = await db.from('ads').select('*');
+
+      document.getElementById('statUsers').textContent = users?.length || 0;
+      document.getElementById('statVideos').textContent = videos?.length || 0;
+      document.getElementById('statViews').textContent = (videos || []).reduce((s, v) => s + Number(v.views || 0), 0);
+
+      ads?.forEach(a => {
+        if (a.slot_name === 'home_banner') document.getElementById('adHome').value = a.ad_code || '';
+        if (a.slot_name === 'video_page_ad') document.getElementById('adVideo').value = a.ad_code || '';
+      });
+
+      document.getElementById('adminVideos').innerHTML = videos?.map(v => `
+        <tr>
+          <td><a href="watch.html?v=${v.id}" style="color:#38bdf8">${v.title}</a></td>
+          <td><span class="badge ${v.status === 'active' ? 'badge-public' : 'badge-private'}">${v.status}</span></td>
+          <td>${v.views}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="toggleBan('${v.id}','${v.status}')">${v.status === 'active' ? 'Ban' : 'Aktifkan'}</button>
+            <button class="btn btn-danger btn-sm" onclick="delVid('${v.id}')">Hapus</button>
+          </td>
+        </tr>
+      `).join('') || '';
+
+      document.getElementById('adminUsers').innerHTML = users?.map(u => `
+        <tr><td>${u.username}</td><td>${u.email || '-'}</td><td><span class="badge badge-blue">${u.role}</span></td></tr>
+      `).join('') || '';
+    }
+
+    async function toggleBan(id, cur) {
+      await db.from('videos').update({ status: cur === 'active' ? 'banned' : 'active' }).eq('id', id);
+      loadAdmin();
+    }
+    async function delVid(id) {
+      if (!confirm('Hapus permanen?')) return;
+      await db.from('videos').delete().eq('id', id);
+      loadAdmin();
+    }
+
+    document.getElementById('btnSaveAds').onclick = async () => {
+      await db.from('ads').update({ ad_code: document.getElementById('adHome').value, is_active: true }).eq('slot_name', 'home_banner');
+      await db.from('ads').update({ ad_code: document.getElementById('adVideo').value, is_active: true }).eq('slot_name', 'video_page_ad');
+      const m = document.getElementById('adMsg');
+      m.textContent = 'Pengaturan iklan berhasil disimpan!';
+      m.className = 'msg show msg-ok';
+    };
+
+    (async () => {
+      const auth = await setupNavbar();
+      if (!auth || auth.profile?.role !== 'admin') {
+        alert('Akses khusus Admin!');
+        window.location.href = 'index.html';
+        return;
+      }
+      loadAdmin();
+    })();
+  </script>
+</body>
+</html>

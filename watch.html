@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tonton Video - VIDEZONE</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="index.html" class="logo">VIDE<span>ZONE</span></a>
+    <nav class="nav-links" id="navLinks"></nav>
+  </header>
+
+  <main class="container">
+    <div id="videoArea">
+      <div class="player-wrapper" id="playerBox"></div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h1 id="vidTitle" style="font-size:1.4rem;">Memuat...</h1>
+            <p id="vidMeta" style="font-size:0.85rem; color:#9ca3af; margin-top:4px;"></p>
+          </div>
+          <button class="btn btn-sm" id="btnCopy">Copy Link Berbagi</button>
+        </div>
+        <p id="vidDesc" style="margin-top:14px; color:#d1d5db; white-space:pre-line;"></p>
+      </div>
+    </div>
+
+    <div id="videoPageAd" class="ad-slot"></div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const videoId = params.get('v');
+
+    async function loadVideo() {
+      if (!videoId) { document.getElementById('videoArea').innerHTML = '<div class="card">Video tidak ditemukan.</div>'; return; }
+      const { data: v, error } = await db.from('videos').select('*, profiles(username)').eq('id', videoId).single();
+      if (error || !v) {
+        document.getElementById('videoArea').innerHTML = '<div class="card">Video tidak tersedia atau bersifat privat.</div>';
+        return;
+      }
+
+      document.title = `${v.title} - VIDEZONE`;
+      document.getElementById('vidTitle').textContent = v.title;
+      document.getElementById('vidDesc').textContent = v.description || '';
+      document.getElementById('vidMeta').textContent = `Oleh ${v.profiles?.username || 'Anonim'} • ${v.views + 1} ditonton • ${new Date(v.created_at).toLocaleDateString('id-ID')}`;
+
+      const playerBox = document.getElementById('playerBox');
+      if (v.source_type === 'external') {
+        const embed = toEmbedUrl(v.video_url);
+        playerBox.innerHTML = `<iframe src="${embed}" allowfullscreen></iframe>`;
+      } else {
+        playerBox.innerHTML = `<video src="${v.video_url}" controls autoplay></video>`;
+      }
+
+      await db.rpc('increment_view', { video_id: v.id });
+    }
+
+    document.getElementById('btnCopy').onclick = () => {
+      navigator.clipboard.writeText(window.location.href);
+      document.getElementById('btnCopy').textContent = 'Link Disalin!';
+      setTimeout(() => document.getElementById('btnCopy').textContent = 'Copy Link Berbagi', 2000);
+    };
+
+    setupNavbar();
+    loadAd('video_page_ad', 'videoPageAd');
+    loadVideo();
+  </script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VIDEZONE - Berbagi Video Gratis</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="index.html" class="logo">VIDE<span>ZONE</span></a>
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="Cari video..." />
+      <button class="btn btn-sm" id="btnSearch">Cari</button>
+    </div>
+    <nav class="nav-links" id="navLinks"></nav>
+  </header>
+
+  <main class="container">
+    <div id="homeBannerAd" class="ad-slot"></div>
+
+    <div id="searchResultsWrap" style="display:none;">
+      <h2 class="section-title">Hasil Pencarian</h2>
+      <div class="video-grid" id="searchGrid"></div>
+    </div>
+
+    <h2 class="section-title">Video Populer</h2>
+    <div class="video-grid" id="popularGrid"></div>
+
+    <h2 class="section-title">Video Terbaru</h2>
+    <div class="video-grid" id="latestGrid"></div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script>
+    function renderCard(v) {
+      return `
+        <a href="watch.html?v=${v.id}" class="video-card">
+          <div class="video-thumb">▶</div>
+          <div class="video-info">
+            <div class="video-title">${v.title}</div>
+            <div class="video-meta">
+              <span>${v.views} ditonton</span>
+              <span>${new Date(v.created_at).toLocaleDateString('id-ID')}</span>
+            </div>
+          </div>
+        </a>
+      `;
+    }
+
+    async function loadVideos() {
+      const { data: latest } = await db.from('videos').select('*').eq('visibility', 'public').eq('status', 'active').order('created_at', { ascending: false }).limit(12);
+      const { data: popular } = await db.from('videos').select('*').eq('visibility', 'public').eq('status', 'active').order('views', { ascending: false }).limit(8);
+      document.getElementById('latestGrid').innerHTML = latest?.length ? latest.map(renderCard).join('') : '<p style="color:#9ca3af">Belum ada video.</p>';
+      document.getElementById('popularGrid').innerHTML = popular?.length ? popular.map(renderCard).join('') : '<p style="color:#9ca3af">Belum ada video.</p>';
+    }
+
+    document.getElementById('btnSearch').onclick = async () => {
+      const q = document.getElementById('searchInput').value.trim();
+      const wrap = document.getElementById('searchResultsWrap');
+      if (!q) { wrap.style.display = 'none'; return; }
+      const { data } = await db.from('videos').select('*').eq('visibility', 'public').eq('status', 'active').ilike('title', `%${q}%`);
+      wrap.style.display = 'block';
+      document.getElementById('searchGrid').innerHTML = data?.length ? data.map(renderCard).join('') : '<p style="color:#9ca3af">Video tidak ditemukan.</p>';
+    };
+
+    setupNavbar();
+    loadAd('home_banner', 'homeBannerAd');
+    loadVideos();
+  </script>
+</body>
+</html>
