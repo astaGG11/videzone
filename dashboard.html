@@ -71,7 +71,8 @@
     async function loadMyVideos() {
       const { data } = await db.from('videos').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
       document.getElementById('myVideos').innerHTML = data?.map(v => {
-        const shareUrl = `${window.location.origin}/watch.html?v=${v.id}`;
+        const basePath = window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/'));
+        const shareUrl = `${window.location.origin}${basePath}/watch.html?v=${v.id}`;
         return `
           <tr>
             <td><a href="watch.html?v=${v.id}" style="color:#38bdf8">${v.title}</a></td>
