@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login & Register - VIDEZONE</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="index.html" class="logo">VIDE<span>ZONE</span></a>
+    <nav class="nav-links" id="navLinks"></nav>
+  </header>
+
+  <main class="container" style="max-width:440px;">
+    <div class="card">
+      <div style="display:flex; gap:8px; margin-bottom:18px;">
+        <button class="btn" style="flex:1;" id="tabLogin">Login</button>
+        <button class="btn btn-outline" style="flex:1;" id="tabReg">Register</button>
+      </div>
+
+      <div id="authMsg" class="msg"></div>
+
+      <form id="authForm">
+        <div id="usernameWrap" style="display:none;">
+          <label>Username</label>
+          <input type="text" id="username" placeholder="Contoh: aditya123" />
+        </div>
+        <label>Email</label>
+        <input type="email" id="email" required placeholder="email@contoh.com" />
+        <label>Password</label>
+        <input type="password" id="password" required minlength="6" placeholder="Minimal 6 karakter" />
+        <button type="submit" class="btn" style="width:100%;" id="btnSubmit">Masuk</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script>
+    let mode = 'login';
+    const msg = document.getElementById('authMsg');
+    function showMsg(text, ok = false) {
+      msg.textContent = text;
+      msg.className = `msg show ${ok ? 'msg-ok' : 'msg-err'}`;
+    }
+
+    document.getElementById('tabLogin').onclick = () => {
+      mode = 'login';
+      document.getElementById('usernameWrap').style.display = 'none';
+      document.getElementById('btnSubmit').textContent = 'Masuk';
+      document.getElementById('tabLogin').className = 'btn';
+      document.getElementById('tabReg').className = 'btn btn-outline';
+    };
+
+    document.getElementById('tabReg').onclick = () => {
+      mode = 'register';
+      document.getElementById('usernameWrap').style.display = 'block';
+      document.getElementById('btnSubmit').textContent = 'Daftar Gratis';
+      document.getElementById('tabReg').className = 'btn';
+      document.getElementById('tabLogin').className = 'btn btn-outline';
+    };
+
+    document.getElementById('authForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const username = document.getElementById('username').value.trim();
+
+      if (mode === 'login') {
+        const { error } = await db.auth.signInWithPassword({ email, password });
+        if (error) return showMsg(error.message);
+        window.location.href = 'dashboard.html';
+      } else {
+        const { error } = await db.auth.signUp({ email, password, options: { data: { username } } });
+        if (error) return showMsg(error.message);
+        showMsg('Registrasi berhasil! Silakan login (atau cek email jika verifikasi aktif).', true);
+      }
+    };
+    setupNavbar();
+  </script>
+</body>
+</html>

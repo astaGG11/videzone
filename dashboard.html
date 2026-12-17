@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Pengguna - VIDEZONE</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="index.html" class="logo">VIDE<span>ZONE</span></a>
+    <nav class="nav-links" id="navLinks"></nav>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h2 style="margin-bottom:14px;">Profil Saya</h2>
+      <p id="profileInfo" style="color:#9ca3af;"></p>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:14px;">Upload Video / Tambah Link Eksternal</h2>
+      <div id="upMsg" class="msg"></div>
+      <form id="uploadForm">
+        <label>Judul Video</label>
+        <input type="text" id="title" required placeholder="Masukkan judul video" />
+        <label>Deskripsi</label>
+        <textarea id="description" rows="3" placeholder="Deskripsi singkat video..."></textarea>
+        <label>Sumber Video</label>
+        <select id="sourceType">
+          <option value="upload">Upload File Video (MP4/WebM)</option>
+          <option value="external">Link Video Eksternal (YouTube / Embed)</option>
+        </select>
+        <div id="fileWrap">
+          <label>Pilih File Video (disarankan &lt; 50MB untuk paket gratis)</label>
+          <input type="file" id="videoFile" accept="video/*" />
+        </div>
+        <div id="urlWrap" style="display:none;">
+          <label>URL Video Eksternal</label>
+          <input type="url" id="videoUrl" placeholder="https://www.youtube.com/watch?v=..." />
+        </div>
+        <label>Privasi Video</label>
+        <select id="visibility">
+          <option value="public">Publik (Tampil di Beranda)</option>
+          <option value="private">Privat (Hanya Anda & Link)</option>
+        </select>
+        <button type="submit" class="btn" id="btnUpload">Publikasikan Video</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:14px;">Video Saya</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Judul</th><th>Privasi</th><th>Views</th><th>Aksi</th></tr></thead>
+          <tbody id="myVideos"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script>
+    let currentUser = null;
+    document.getElementById('sourceType').onchange = (e) => {
+      document.getElementById('fileWrap').style.display = e.target.value === 'upload' ? 'block' : 'none';
+      document.getElementById('urlWrap').style.display = e.target.value === 'external' ? 'block' : 'none';
+    };
+
+    async function loadMyVideos() {
+      const { data } = await db.from('videos').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
+      document.getElementById('myVideos').innerHTML = data?.map(v => {
+        const shareUrl = `${window.location.origin}/watch.html?v=${v.id}`;
+        return `
+          <tr>
+            <td><a href="watch.html?v=${v.id}" style="color:#38bdf8">${v.title}</a></td>
+            <td><span class="badge ${v.visibility === 'public' ? 'badge-public' : 'badge-private'}">${v.visibility}</span></td>
+            <td>${v.views}</td>
+            <td>
+              <button class="btn btn-outline btn-sm" onclick="navigator.clipboard.writeText('${shareUrl}');alert('Link disalin!')">Copy Link</button>
+              <button class="btn btn-outline btn-sm" onclick="toggleVis('${v.id}','${v.visibility}')">Ubah Privasi</button>
+              <button class="btn btn-danger btn-sm" onclick="delVid('${v.id}')">Hapus</button>
+            </td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="4">Belum ada video.</td></tr>';
+    }
+
+    async function toggleVis(id, cur) {
+      await db.from('videos').update({ visibility: cur === 'public' ? 'private' : 'public' }).eq('id', id);
+      loadMyVideos();
+    }
+    async function delVid(id) {
+      if (!confirm('Hapus video ini?')) return;
+      await db.from('videos').delete().eq('id', id);
+      loadMyVideos();
+    }
+
+    document.getElementById('uploadForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('upMsg');
+      const btn = document.getElementById('btnUpload');
+      btn.disabled = true; btn.textContent = 'Memproses...';
+
+      const sourceType = document.getElementById('sourceType').value;
+      let finalUrl = '';
+
+      if (sourceType === 'upload') {
+        const file = document.getElementById('videoFile').files[0];
+        if (!file) { msg.textContent = 'Pilih file video!'; msg.className = 'msg show msg-err'; btn.disabled = false; return; }
+        const path = `${currentUser.id}/${Date.now()}_${file.name}`;
+        const { error: upErr } = await db.storage.from('videos').upload(path, file);
+        if (upErr) { msg.textContent = upErr.message; msg.className = 'msg show msg-err'; btn.disabled = false; return; }
+        finalUrl = db.storage.from('videos').getPublicUrl(path).data.publicUrl;
+      } else {
+        finalUrl = document.getElementById('videoUrl').value.trim();
+      }
+
+      const { error } = await db.from('videos').insert({
+        user_id: currentUser.id,
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        source_type: sourceType,
+        video_url: finalUrl,
+        visibility: document.getElementById('visibility').value
+      });
+
+      btn.disabled = false; btn.textContent = 'Publikasikan Video';
+      if (error) { msg.textContent = error.message; msg.className = 'msg show msg-err'; }
+      else { msg.textContent = 'Video berhasil dipublikasikan!'; msg.className = 'msg show msg-ok'; document.getElementById('uploadForm').reset(); loadMyVideos(); }
+    };
+
+    (async () => {
+      const auth = await setupNavbar();
+      if (!auth) { window.location.href = 'auth.html'; return; }
+      currentUser = auth.user;
+      document.getElementById('profileInfo').textContent = `Username: ${auth.profile?.username || '-'} | Email: ${currentUser.email} | Role: ${auth.profile?.role || 'user'}`;
+      loadMyVideos();
+    })();
+  </script>
+</body>
+</html>
