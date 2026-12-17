@@ -44,7 +44,10 @@ async function loadAd(slotName, elementId) {
   if (!el) return;
   const { data } = await db.from('ads').select('ad_code, is_active').eq('slot_name', slotName).single();
   if (data && data.is_active && data.ad_code) {
-    el.innerHTML = data.ad_code;
+    el.innerHTML = '';
+    const range = document.createRange();
+    const fragment = range.createContextualFragment(data.ad_code);
+    el.appendChild(fragment);
     el.style.display = 'block';
   } else {
     el.style.display = 'none';
