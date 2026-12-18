@@ -19,7 +19,7 @@
       <p id="profileInfo" style="color:#9ca3af;"></p>
     </div>
 
-    <div class="card">
+    <div class="card" id="uploadCard" style="display:none;">
       <h2 style="margin-bottom:14px;">Upload Video / Tambah Link Eksternal</h2>
       <div id="upMsg" class="msg"></div>
       <form id="uploadForm">
@@ -43,13 +43,13 @@
         <label>Privasi Video</label>
         <select id="visibility">
           <option value="public">Publik (Tampil di Beranda)</option>
-          <option value="private">Privat (Hanya Anda & Link)</option>
+          <option value="private">Privat (Hanya Anda &amp; Link)</option>
         </select>
         <button type="submit" class="btn" id="btnUpload">Publikasikan Video</button>
       </form>
     </div>
 
-    <div class="card">
+    <div class="card" id="myVideosCard" style="display:none;">
       <h2 style="margin-bottom:14px;">Video Saya</h2>
       <div class="table-wrap">
         <table>
@@ -63,6 +63,8 @@
   <script src="js/config.js"></script>
   <script>
     let currentUser = null;
+    let isAdmin = false;
+
     document.getElementById('sourceType').onchange = (e) => {
       document.getElementById('fileWrap').style.display = e.target.value === 'upload' ? 'block' : 'none';
       document.getElementById('urlWrap').style.display = e.target.value === 'external' ? 'block' : 'none';
@@ -71,8 +73,7 @@
     async function loadMyVideos() {
       const { data } = await db.from('videos').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
       document.getElementById('myVideos').innerHTML = data?.map(v => {
-        const basePath = window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/'));
-        const shareUrl = `${window.location.origin}${basePath}/watch.html?v=${v.id}`;
+        const shareUrl = `https://videzone.netlify.app/watch.html?v=${v.id}`;
         return `
           <tr>
             <td><a href="watch.html?v=${v.id}" style="color:#38bdf8">${v.title}</a></td>
@@ -89,10 +90,13 @@
     }
 
     async function toggleVis(id, cur) {
+      if (!isAdmin) return;
       await db.from('videos').update({ visibility: cur === 'public' ? 'private' : 'public' }).eq('id', id);
       loadMyVideos();
     }
+
     async function delVid(id) {
+      if (!isAdmin) return;
       if (!confirm('Hapus video ini?')) return;
       await db.from('videos').delete().eq('id', id);
       loadMyVideos();
@@ -100,6 +104,8 @@
 
     document.getElementById('uploadForm').onsubmit = async (e) => {
       e.preventDefault();
+      if (!isAdmin) return;
+
       const msg = document.getElementById('upMsg');
       const btn = document.getElementById('btnUpload');
       btn.disabled = true; btn.textContent = 'Memproses...';
@@ -109,10 +115,10 @@
 
       if (sourceType === 'upload') {
         const file = document.getElementById('videoFile').files[0];
-        if (!file) { msg.textContent = 'Pilih file video!'; msg.className = 'msg show msg-err'; btn.disabled = false; return; }
+        if (!file) { msg.textContent = 'Pilih file video!'; msg.className = 'msg show msg-err'; btn.disabled = false; btn.textContent = 'Publikasikan Video'; return; }
         const path = `${currentUser.id}/${Date.now()}_${file.name}`;
         const { error: upErr } = await db.storage.from('videos').upload(path, file);
-        if (upErr) { msg.textContent = upErr.message; msg.className = 'msg show msg-err'; btn.disabled = false; return; }
+        if (upErr) { msg.textContent = upErr.message; msg.className = 'msg show msg-err'; btn.disabled = false; btn.textContent = 'Publikasikan Video'; return; }
         finalUrl = db.storage.from('videos').getPublicUrl(path).data.publicUrl;
       } else {
         finalUrl = document.getElementById('videoUrl').value.trim();
@@ -136,8 +142,24 @@
       const auth = await setupNavbar();
       if (!auth) { window.location.href = 'auth.html'; return; }
       currentUser = auth.user;
-      document.getElementById('profileInfo').textContent = `Username: ${auth.profile?.username || '-'} | Email: ${currentUser.email} | Role: ${auth.profile?.role || 'user'}`;
-      loadMyVideos();
+      const role = auth.profile?.role || 'user';
+      isAdmin = role === 'admin';
+
+      const profileEl = document.getElementById('profileInfo');
+      profileEl.textContent = `Username: ${auth.profile?.username || '-'} | Email: ${currentUser.email} | Role: ${role}`;
+
+      if (isAdmin) {
+        document.getElementById('uploadCard').style.display = 'block';
+        document.getElementById('myVideosCard').style.display = 'block';
+        loadMyVideos();
+      } else {
+        const note = document.createElement('p');
+        note.style.marginTop = '10px';
+        note.style.color = '#94a3b8';
+        note.style.fontSize = '0.9rem';
+        note.textContent = 'Fitur upload dan publikasi video hanya tersedia untuk Admin.';
+        profileEl.parentElement.appendChild(note);
+      }
     })();
   </script>
 </body>
