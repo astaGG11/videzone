@@ -74,7 +74,11 @@
       } else {
         const { error } = await db.auth.signUp({ email, password, options: { data: { username } } });
         if (error) return showMsg(error.message);
-        showMsg('Registrasi berhasil! Silakan login (atau cek email jika verifikasi aktif).', true);
+
+        const { error: loginErr } = await db.auth.signInWithPassword({ email, password });
+        if (loginErr) return showMsg('Registrasi berhasil! Silakan masuk.', true);
+
+        window.location.href = 'dashboard.html';
       }
     };
     setupNavbar();
