@@ -61,7 +61,8 @@
     }
 
     document.getElementById('btnCopy').onclick = () => {
-      navigator.clipboard.writeText(window.location.href);
+      const shareUrl = `https://videzone.netlify.app/watch.html?v=${videoId}`;
+      navigator.clipboard.writeText(shareUrl);
       document.getElementById('btnCopy').textContent = 'Link Disalin!';
       setTimeout(() => document.getElementById('btnCopy').textContent = 'Copy Link Berbagi', 2000);
     };
